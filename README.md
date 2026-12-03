@@ -13,19 +13,10 @@ cp .env.example .env      # then put your API key in .env, or run `beam login`
 ```
 
 It takes a few minutes and runs four pods with 1 CPU and 1 GiB each. Pod A
-also gets a GPU, for about a minute. When the script ends, it
-stops the pods it started and unregisters its disks. What the disks saved
-stays in the workspace's bucket, because Beam has no way to erase it.
-
-Set these in the environment or in `.env`:
-
-| Variable | Default | What it sets |
-| --- | --- | --- |
-| `BEAM_TOKEN` | | Your Beam API key, if you haven't run `beam login` |
-| `DEMO_GPU` | `any` | The GPU pod A asks for: `any`, a type such as `H100` or `T4`, or several such as `T4,A10G`, tried in order |
-| `DEMO_FILES` | 5000 | Files pod A writes. A's save uploads about 200 files a second, so more files make the race window longer. |
-| `DEMO_ROUNDS` | 3 | Rounds to try. B sees A's files only if it starts after A's save has finished; then the script tries again with a new disk. |
-| `BEAM` | `beam` | The beam executable, if `beam` isn't on your PATH |
+also gets a GPU, for about a minute. When the script ends, it stops the pods
+it started and unregisters its disks. Unregistering only takes a disk off
+`beam disk list`: the versions it saved stay stored in your workspace, because
+Beam has no command that deletes them.
 
 ### Logs
 
@@ -146,7 +137,7 @@ Code pointers, in beta9 at commit 3c06dedf:
 
 - `demo.sh`: runs the rounds and prints the verdict
 - `pod/app.py`: the pod, with 1 CPU, 1 GiB, a 10Gi DurableDisk at `/disk`, and
-  the GPU in `DEMO_GPU` (pod A only)
+  a GPU for pod A
 - `pod/disk_demo.py`: runs inside the pod: writes `before-a.txt`, writes N
   files, or looks for `before-a.txt` and counts the files
 - `beamjson.py`: reads `beam ... --format json` output

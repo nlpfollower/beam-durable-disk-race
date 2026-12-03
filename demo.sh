@@ -24,8 +24,9 @@
 # Each run's logs go to logs/<time>/: demo.log has what this script printed,
 # with UTC times, and round<N>-<pod>.log has one pod's `beam run` output.
 # On exit, Ctrl+C included, the script stops the pods it started and then
-# unregisters its disks. What the disks saved stays in the workspace's bucket,
-# because Beam has no way to erase it.
+# unregisters its disks. That only takes them off `beam disk list`: the
+# versions they saved stay stored in the workspace, because Beam has no
+# command that deletes them.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -263,7 +264,8 @@ for round in $(seq 1 "$ROUNDS"); do
     step "The disk's saved versions, highest rank first"
     say "$("$BEAM" disk snapshots "$DEMO_DISK" --format json 2>/dev/null | json snapshots S A B C || true)"
     echo
-    say "Unregistering the demo disks. What they saved stays in the bucket. Logs: $LOGS/demo.log"
+    say "Unregistering the demo disks. Beam keeps the versions they saved, since it has"
+    say "no command that deletes them. Logs: $LOGS/demo.log"
     STOP_PODS=
     exit 0
 done
@@ -271,4 +273,5 @@ done
 STOP_PODS=
 step "Result"
 say "   B saw every file in all $ROUNDS rounds, so nothing was lost this time."
-say "   Unregistering the demo disks. What they saved stays in the bucket. Logs: $LOGS/demo.log"
+say "   Unregistering the demo disks. Beam keeps the versions they saved, since it has"
+say "   no command that deletes them. Logs: $LOGS/demo.log"
