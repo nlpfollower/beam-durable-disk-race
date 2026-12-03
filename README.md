@@ -41,7 +41,7 @@ disk, not an empty or broken one.
 The GPU is there only to keep B off A's machine, because on A's machine B
 waits for A's upload and sees every file. The bug itself doesn't need a GPU:
 Beam can put B on another machine anyway, and then A's files are lost the
-same way. We've seen that happen in runs without one.
+same way.
 
 ## Example: the files lost (2 Dec 2026)
 
