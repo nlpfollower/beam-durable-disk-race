@@ -1,8 +1,12 @@
-# beam-disk-race-demo
+# Beam DurableDisk Snapshot Race Condition
 
-A Beam DurableDisk loses its last save when a container on another machine
-opens the disk before that save finishes uploading. This repo reproduces it
-with four small pods.
+A Beam DurableDisk can lose a pod's changes without any warning. When a pod
+exits, Beam uploads a snapshot of the disk in the background. If a container
+on another machine opens the disk before that upload finishes, it gets the
+disk as it was before the pod ran. When that container exits, even if it only
+read the disk, its snapshot overwrites the pod's as the disk's latest version,
+and the pod's changes are gone. This repo reproduces it with four small pods:
+all 5,000 files pod A writes are discarded.
 
 ## Run it
 
@@ -34,8 +38,8 @@ Each run keeps its logs in `logs/<time>/`:
 
 ## What it does
 
-0. Pod S writes one file, `before-a.txt`, to a new disk and exits. Once S's
-   save has finished, that file is the disk's version from before A.
+0. Pod S writes one file, `before-a.txt`, to a new durable disk and exits.
+   Once S's save has finished, that file is the disk's version from before A.
 1. Pod A, which asks for a GPU, checks that `before-a.txt` is there, writes
    its files and exits. Beam starts uploading the disk, about 25 s for 5,000
    files, and lists A as STOPPING until it's done.
@@ -52,9 +56,10 @@ and saves that version again when it exits. Its save outranks A's, so C finds
 That B and C see `before-a.txt` shows they got a real, older version of the
 disk, not an empty or broken one.
 
-The GPU is there only to keep B off A's machine. On A's machine, B waits for
-A's upload and sees every file. Without the GPU, Beam picked B's machine, and
-B landed on another machine in only 4 of 9 tries on 2 Dec 2026.
+The GPU is there only to keep B off A's machine, because on A's machine B
+waits for A's upload and sees every file. The bug itself doesn't need a GPU:
+Beam can put B on another machine anyway, and then A's files are lost the
+same way. We've seen that happen in runs without one.
 
 ## Example: the files lost (2 Dec 2026)
 
@@ -94,23 +99,6 @@ B's and C's versions are 22 bytes, exactly S's `before-a.txt`. A's version is
 that file plus A's 48,890 bytes. A's save took 27 s: A left the container list
 at 00:04:40 UTC, 23 s after B had opened the disk.
 
-## Look inside a disk yourself
-
-Beam's dashboard and CLI can't list a disk's files. They show disks and their
-saved versions, with sizes (`beam disk snapshots DISK`). To see what's on a
-disk, open it in a pod like C, from `pod/`:
-
-```bash
-cd pod
-DEMO_DISK=race-demo-20261202-160404 beam run app.py:pod   # prints SAW/NO before-a.txt and FOUND n FILES
-beam disk delete --yes race-demo-20261202-160404          # unregister it again
-```
-
-This works after the script has unregistered the disk too: opening a disk by
-name restores its newest saved version and registers the name again. Like
-every pod that opens the disk, this one saves it again when it exits, so the
-list of versions grows by one.
-
 ## Why it happens
 
 Code pointers, in beta9 at commit 3c06dedf:
@@ -133,12 +121,23 @@ Code pointers, in beta9 at commit 3c06dedf:
 - `pkg/worker/durable_disk.go:325-332`: the exit save runs for read-only
   mounts too, so `read_only=True` doesn't protect a disk.
 
-## Files
+## How to fix
 
-- `demo.sh`: runs the rounds and prints the verdict
-- `pod/app.py`: the pod, with 1 CPU, 1 GiB, a 10Gi DurableDisk at `/disk`, and
-  a GPU for pod A
-- `pod/disk_demo.py`: runs inside the pod: writes `before-a.txt`, writes N
-  files, or looks for `before-a.txt` and counts the files
-- `beamjson.py`: reads `beam ... --format json` output
-- `.env.example`: copy it to `.env` for your API key
+The goal: one writer per disk across all machines, and a save made from an old
+version never becomes the latest.
+
+1. **Lock writers across machines.** Take a per-disk lock in Redis when a
+   container opens the disk for writing, and release it once its exit save is
+   published. beta9 already has a Redis lock (`pkg/common/redis.go:357`);
+   today the only disk lock is a file on one machine
+   (`pkg/worker/durable_disk.go:396`). B would then wait for A's save and see
+   A's files.
+2. **Don't save from readers.** Skip the exit save for read-only mounts, as
+   the qcow driver already does (`pkg/worker/durable_disk_qcow.go:706`).
+3. (Bulletproofing) **Reject stale saves in the database.** In case the lock
+   fails, such as when it expires during a long save, this still catches stale
+   saves. Record each save as a `pending` row when it starts, with the version
+   its container opened, and reject it if another save has started since that
+   version. Today a save gets a row only when its upload finishes
+   (`pkg/repository/disk_postgres.go:253`), and the version it records is just
+   whatever was newest, so nothing can tell it's stale.
