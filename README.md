@@ -31,12 +31,11 @@ it started and unregisters its disks.
 
 B asks for no GPU, and Beam never runs a pod that asks for a GPU on a machine
 without one, or the other way round (`pkg/scheduler/scheduler.go:1112` in
-beta9). So B always runs on another machine than A. Nothing there knows that
-A's save is still running, so B starts at once with the version from before A
+beta9). So B always runs on a different machine than A. Nothing there knows that
+A's save is still running, so B gets the DurableDisk version from before A
 and saves that version again when it exits. Its save outranks A's, so C finds
-`before-a.txt` and none of A's files: the disk has gone back to before A.
-That B and C see `before-a.txt` shows they got a real, older version of the
-disk, not an empty or broken one.
+`before-a.txt` and none of A's files. That B and C see `before-a.txt` shows 
+they got a real, older version of the disk, not an empty or broken one.
 
 The GPU is there only to keep B off A's machine, because on A's machine B
 waits for A's upload and sees every file. The bug itself doesn't need a GPU:
