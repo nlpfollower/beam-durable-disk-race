@@ -13,7 +13,7 @@ cp .env.example .env      # then put your API key in .env, or run `beam login`
 ```
 
 It takes a few minutes and runs four pods with 1 CPU and 1 GiB each. Pod A
-also gets a GPU, for about a minute. When the script ends, Ctrl+C included, it
+also gets a GPU, for about a minute. When the script ends, it
 stops the pods it started and unregisters its disks. What the disks saved
 stays in the workspace's bucket, because Beam has no way to erase it.
 
