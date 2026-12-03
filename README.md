@@ -16,7 +16,7 @@ cp .env.example .env      # then put your API key in .env, or run `beam login`
 ./demo.sh
 ```
 
-It takes a few minutes and runs four pods with 1 CPU and 1 GiB each. Pod A
+This will run four pods with 1 CPU and 1 GiB each. Pod A
 also gets a GPU, for about a minute. When the script ends, it stops the pods
 it started and unregisters its disks. Unregistering only takes a disk off
 `beam disk list`: the versions it saved stay stored in your workspace, because
