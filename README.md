@@ -116,12 +116,13 @@ version never becomes the latest.
 2. **Don't save from readers.** Skip the exit save for read-only mounts, as
    the qcow driver already does (`pkg/worker/durable_disk_qcow.go:706`).
 3. (Bulletproofing) **Reject stale saves in the database.** In case the lock
-   fails, such as when it expires during a long save, this still catches stale
-   saves. Record each save as a `pending` row when it starts, with the version
-   its container opened, and reject it if another save has started since that
-   version. Today a save gets a row only when its upload finishes
-   (`pkg/repository/disk_postgres.go:253`), and the version it records is just
-   whatever was newest, so nothing can tell it's stale.
+   fails, such as when it unintentionally expires or Redis restarts and loses
+   it, this still catches stale saves. Record each save as a `pending` row
+   when it starts, with the version its container opened, and reject it if
+   another save has started since that version. Today a save gets a row only
+   when its upload finishes (`pkg/repository/disk_postgres.go:253`), and the
+   version it records is just whatever was newest, so nothing can tell it's
+   stale.
 
 ## Logs
 
