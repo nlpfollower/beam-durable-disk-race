@@ -1,12 +1,10 @@
-# Beam DurableDisk Snapshot Race Condition
+# DurableDisk Snapshot Race Condition
 
-A Beam DurableDisk can lose a pod's changes without any warning. When a pod
-exits, Beam uploads a snapshot of the disk in the background. If a container
-on another machine opens the disk before that upload finishes, it gets the
-disk as it was before the pod ran. When that container exits, even if it only
-read the disk, its snapshot overwrites the pod's as the disk's latest version,
-and the pod's changes are gone. This repo reproduces it with four small pods:
-all 5,000 files pod A writes are discarded.
+A Beam DurableDisk loses its last save when a container on another machine
+opens the disk before that save finishes uploading. That container gets the
+previous version of the disk, and when it exits, its own save becomes the
+latest snapshot, even if it only read the disk. This repo reproduces it with
+four small pods: all 5,000 files pod A writes are lost.
 
 ## Run it
 
@@ -21,20 +19,6 @@ also gets a GPU, for about a minute. When the script ends, it stops the pods
 it started and unregisters its disks. Unregistering only takes a disk off
 `beam disk list`: the versions it saved stay stored in your workspace, because
 Beam has no command that deletes them.
-
-### Logs
-
-Each run keeps its logs in `logs/<time>/`:
-
-- `demo.log`: what the script printed, with UTC times, plus each pod's
-  container ID and when each save finished. Start here.
-- `round<N>-S-seed.log`, `round<N>-A-write.log`, `round<N>-B-read.log`,
-  `round<N>-C-read.log`: one pod's `beam run` output, with a line before it
-  saying what the pod does and one after it saying when `beam run` ended. The
-  pod itself prints only its `SAW`/`NO before-a.txt`, `WROTE` and `FOUND`
-  lines; the rest is beam preparing and starting it. `beam run` usually ends
-  with `✗ Unable to connect to gateway.`: it loses its connection to the pod as
-  the pod exits. The pod had already finished.
 
 ## What it does
 
@@ -141,3 +125,17 @@ version never becomes the latest.
    version. Today a save gets a row only when its upload finishes
    (`pkg/repository/disk_postgres.go:253`), and the version it records is just
    whatever was newest, so nothing can tell it's stale.
+
+## Logs
+
+Each run keeps its logs in `logs/<time>/`:
+
+- `demo.log`: what the script printed, with UTC times, plus each pod's
+  container ID and when each save finished. Start here.
+- `round<N>-S-seed.log`, `round<N>-A-write.log`, `round<N>-B-read.log`,
+  `round<N>-C-read.log`: one pod's `beam run` output, with a line before it
+  saying what the pod does and one after it saying when `beam run` ended. The
+  pod itself prints only its `SAW`/`NO before-a.txt`, `WROTE` and `FOUND`
+  lines; the rest is beam preparing and starting it. `beam run` usually ends
+  with `✗ Unable to connect to gateway.`: it loses its connection to the pod as
+  the pod exits. The pod had already finished.
